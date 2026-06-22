@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Absensi QR - Unigha Fakultas Teknik Informatika</title>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* ============ RESET & VARIABLES ============ */
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Poppins', sans-serif; }
+        
+        :root {
+            --primary: #2c6b9e;
+            --primary-light: #4b8cc2;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --dark: #1e293b;
+            --gray: #64748b;
+            --glass-bg: rgba(255, 255, 255, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.5);
+            --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.07);
+        }
+
+        body {
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            background-attachment: fixed;
+            color: var(--dark);
+            min-height: 100vh;
+            display: flex;
+            overflow-x: hidden;
+        }
+
+        .bg-shape { position: fixed; border-radius: 50%; filter: blur(80px); z-index: -1; }
+        .shape-1 { width: 400px; height: 400px; background: rgba(75, 140, 194, 0.3); top: -100px; left: -100px; }
+        .shape-2 { width: 500px; height: 500px; background: rgba(46, 204, 113, 0.2); bottom: -150px; right: -100px; }
+
+        .login-logo { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin: 0 auto 20px auto; display: block; box-shadow: 0 10px 25px rgba(44, 107, 158, 0.3); }
+        .sidebar-logo { width: 45px; height: 45px; border-radius: 12px; object-fit: cover; box-shadow: 0 4px 15px rgba(44, 107, 158, 0.3); }
+
+        #login-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(253, 251, 251, 0.4); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            z-index: 9999; display: flex; justify-content: center; align-items: center;
+            transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), visibility 0.6s; padding: 20px;
+        }
+
+        .login-box {
+            background: var(--glass-bg); border: 1px solid var(--glass-border);
+            box-shadow: 0 20px 50px rgba(0,0,0,0.1); border-radius: 24px; padding: 40px;
+            width: 100%; max-width: 420px; text-align: center;
+            transform: translateY(0); transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #login-overlay.hidden { opacity: 0; visibility: hidden; }
+        #login-overlay.hidden .login-box { transform: translateY(-30px) scale(0.95); }
+
+        .login-box h2 { font-size: 24px; font-weight: 700; margin-bottom: 5px; color: var(--dark); text-transform: uppercase; }
+        .login-box p { font-size: 14px; color: var(--gray); margin-bottom: 30px; }
+
+        .sidebar {
+            width: 260px; background: var(--glass-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+            border-right: 1px solid var(--glass-border); height: 100vh; position: fixed;
+            display: flex; flex-direction: column; padding: 30px 20px; z-index: 100; transition: all 0.3s ease;
+        }
+
+        .logo-area { display: flex; align-items: center; gap: 15px; margin-bottom: 40px; padding-bottom: 20px; border-bottom: 1px solid rgba(0,0,0,0.05); }
+        .logo-area h2 { font-size: 18px; font-weight: 700; line-height: 1.2; text-transform: uppercase; }
+        .logo-area span { font-size: 12px; color: var(--gray); font-weight: 400; }
+
+        .nav-links { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+        .nav-item { padding: 14px 18px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; gap: 15px; color: var(--gray); font-weight: 500; transition: all 0.3s; font-size: 14px; }
+        .nav-item i { font-size: 18px; width: 24px; text-align: center; }
+        .nav-item:hover { background: rgba(255,255,255,0.8); color: var(--primary); transform: translateX(5px); }
+        .nav-item.active { background: white; color: var(--primary); box-shadow: 0 4px 15px rgba(0,0,0,0.05); font-weight: 600; }
+
+        .main-wrapper { margin-left: 260px; flex: 1; padding: 30px 40px; width: calc(100% - 260px); }
+        .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; background: var(--glass-bg); backdrop-filter: blur(12px); padding: 15px 25px; border-radius: 16px; border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); }
+        .page-title { font-size: 22px; font-weight: 600; }
+        .clock-widget { text-align: right; }
+        .clock-widget .time { font-size: 20px; font-weight: 700; color: var(--primary); }
+        .clock-widget .date { font-size: 12px; color: var(--gray); }
+
+        .page-section { display: none; animation: fadeIn 0.4s ease-in-out; }
+        .page-section.active { display: block; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        .glass-card { background: var(--glass-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--glass-border); border-radius: 20px; padding: 25px; box-shadow: var(--glass-shadow); margin-bottom: 25px; }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-box { display: flex; align-items: center; gap: 18px; padding: 20px; }
+        .stat-icon { width: 55px; height: 55px; border-radius: 15px; display: flex; justify-content: center; align-items: center; font-size: 24px; color: white; }
+        .bg-blue { background: linear-gradient(135deg, #3498db, #2980b9); }
+        .bg-green { background: linear-gradient(135deg, #2ecc71, #27ae60); }
+        .bg-orange { background: linear-gradient(135deg, #f39c12, #e67e22); }
+        .stat-info h3 { font-size: 26px; font-weight: 700; line-height: 1; margin-bottom: 5px; }
+        .stat-info p { font-size: 13px; color: var(--gray); margin: 0; }
+
+        .form-group { margin-bottom: 20px; text-align: left; }
+        .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--dark); margin-bottom: 8px; }
+        .form-control { width: 100%; padding: 14px 16px; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.1); border-radius: 12px; font-size: 14px; transition: all 0.3s; font-family: 'Poppins', sans-serif; }
+        .form-control:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(44,107,158,0.1); background: white; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+        .btn { padding: 14px 24px; border: none; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.3s; display: inline-flex; align-items: center; gap: 10px; justify-content: center; }
+        .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 15px rgba(44,107,158,0.3); }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(44,107,158,0.4); }
+        .btn-success { background: var(--success); color: white; box-shadow: 0 4px 15px rgba(46,204,113,0.3); }
+        .btn-danger { background: var(--danger); color: white; box-shadow: 0 4px 15px rgba(231,76,60,0.3); }
+        .btn-outline { background: transparent; border: 2px solid var(--primary); color: var(--primary); }
+        .btn-outline:hover { background: var(--primary); color: white; }
+
+        .qr-wrapper { text-align: center; padding: 20px; background: white; border-radius: 16px; display: inline-block; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        #scanner-container { border-radius: 16px; overflow: hidden; background: #000; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        
+        .table-responsive { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { background: rgba(255,255,255,0.5); padding: 15px; text-align: left; font-weight: 600; color: var(--gray); border-bottom: 2px solid rgba(0,0,0,0.05); }
+        td { padding: 15px; border-bottom: 1px solid rgba(0,0,0,0.05); }
+        tbody tr:hover { background: rgba(255,255,255,0.8); }
+        
+        .badge-status { padding: 6px 12px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+        .status-hadir { background: rgba(46,204,113,0.15); color: #27ae60; }
+
+        .menu-toggle { display: none; font-size: 24px; cursor: pointer; color: var(--primary); }
+        
+        @media (max-width: 992px) {
+            .sidebar { transform: translateX(-100%); width: 280px; box-shadow: 20px 0 50px rgba(0,0,0,0.1); }
+            .sidebar.show { transform: translateX(0); }
+            .main-wrapper { margin-left: 0; width: 100%; padding: 20px; }
+            .menu-toggle { display: block; }
+            .topbar { gap: 15px; }
+            .form-row { grid-template-columns: 1fr; }
+        }
+
+        /* ============ FITUR CETAK (PRINT MEDIA QUERY) ============ */
+        @media print {
+            body { background: white !important; }
+            .bg-shape, .sidebar, .topbar, .btn, input[type="date"], #login-overlay { 
+                display: none !important; 
+            }
+            .main-wrapper { 
+                margin-left: 0 !important; width: 100% !important; padding: 0 !important; 
+            }
+            .glass-card { 
+                box-shadow: none !important; border: none !important; margin: 0 !important; padding: 0 !important; background: white !important;
+            }
+            table { 
+                border: 1px solid #000; 
+            }
+            th, td { 
+                border: 1px solid #000 !important; color: #000 !important; padding: 10px !important;
+            }
+            .badge-status { 
+                background: transparent !important; color: #000 !important; font-weight: bold; border: none !important; padding: 0;
+            }
+            h3 { text-align: center; margin-bottom: 20px !important; font-size: 24px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="bg-shape shape-1"></div>
+    <div class="bg-shape shape-2"></div>
+
+    <div id="login-overlay">
+        <div class="login-box">
+            <img src="https://i.pinimg.com/736x/4c/bb/4c/4cbb4c32be88cd07690021c7907a09c7.jpg" class="login-logo" alt="Logo Unigha">
+            <h2>UNIGHA</h2>
+            <p>Fakultas Teknik Informatika</p>
+            
+            <div class="form-group">
+                <label>NPM / Username</label>
+                <div style="position: relative;">
+                    <i class="fas fa-id-badge" style="position: absolute; left: 15px; top: 16px; color: var(--gray);"></i>
+                    <input type="text" class="form-control" id="login-npm" placeholder="Masukkan NPM Anda" style="padding-left: 45px;">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label>Kata Sandi</label>
+                <div style="position: relative;">
+                    <i class="fas fa-lock" style="position: absolute; left: 15px; top: 16px; color: var(--gray);"></i>
+                    <input type="password" class="form-control" id="login-pass" placeholder="••••••••" style="padding-left: 45px;">
+                </div>
+            </div>
+
+            <button id="btn-login" class="btn btn-primary" style="width: 100%; margin-top: 15px; padding: 16px;" onclick="masukPortal(event)">
+                Masuk Sistem <i class="fas fa-arrow-right" style="margin-left: 5px;"></i>
+            </button>
+        </div>
+    </div>
+
+    <nav class="sidebar" id="sidebar">
+        <div class="logo-area">
+            <img src="https://i.pinimg.com/736x/4c/bb/4c/4cbb4c32be88cd07690021c7907a09c7.jpg" class="sidebar-logo" alt="Logo Unigha">
+            <div>
+                <h2>UNIGHA</h2>
+                <span>Teknik Informatika</span>
+            </div>
+        </div>
+        <ul class="nav-links">
+            <li class="nav-item active" onclick="switchPage('page-dashboard', this)">
+                <i class="fas fa-home"></i> Dashboard
+            </li>
+            <li class="nav-item" onclick="switchPage('page-generate', this)">
+                <i class="fas fa-qrcode"></i> Buat QR (Dosen)
+            </li>
+            <li class="nav-item" onclick="switchPage('page-scan', this)">
+                <i class="fas fa-expand"></i> Scan QR (Mhs)
+            </li>
+            <li class="nav-item" onclick="switchPage('page-rekap', this)">
+                <i class="fas fa-clipboard-list"></i> Rekap Absensi
+            </li>
+            <li class="nav-item" onclick="switchPage('page-matkul', this)">
+                <i class="fas fa-book"></i> Data Matkul
+            </li>
+        </ul>
+    </nav>
+
+    <main class="main-wrapper">
+        <div class="topbar">
+            <div style="display: flex; align-items: center; gap: 15px;">
+                <i class="fas fa-bars menu-toggle" onclick="toggleSidebar()"></i>
+                <h1 class="page-title" id="topbar-title">Dashboard Utama</h1>
+            </div>
+            <div class="clock-widget">
+                <div class="time" id="clock-time">00:00:00</div>
+                <div class="date" id="clock-date">Memuat tanggal...</div>
+            </div>
+        </div>
+
+        <section id="page-dashboard" class="page-section active">
+            <div class="stats-grid">
+                <div class="glass-card stat-box">
+                    <div class="stat-icon bg-blue"><i class="fas fa-users"></i></div>
+                    <div class="stat-info">
+                        <h3 id="dash-mhs">0</h3>
+                        <p>Total Mahasiswa</p>
+                    </div>
+                </div>
+                <div class="glass-card stat-box">
+                    <div class="stat-icon bg-green"><i class="fas fa-check-circle"></i></div>
+                    <div class="stat-info">
+                        <h3 id="dash-hadir">0</h3>
+                        <p>Hadir Hari Ini</p>
+                    </div>
+                </div>
+                <div class="glass-card stat-box">
+                    <div class="stat-icon bg-orange"><i class="fas fa-book-open"></i></div>
+                    <div class="stat-info">
+                        <h3 id="dash-matkul">0</h3>
+                        <p>Total Mata Kuliah</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <h3 style="margin-bottom: 20px;"><i class="fas fa-info-circle text-primary"></i> Informasi Sistem</h3>
+                <p style="color: var(--gray); font-size: 14px; line-height: 1.8;">
+                    Selamat datang di Sistem Absensi QR berkonsep <strong>Clean & Seamless</strong>. Gunakan menu di sebelah kiri untuk menavigasi aplikasi tanpa memuat ulang halaman.<br><br>
+                    <strong>Panduan Singkat:</strong><br>
+                    1. <b>Dosen</b> masuk ke menu "Buat QR" untuk menghasilkan kode absensi sesuai mata kuliah dan sesi.<br>
+                    2. <b>Mahasiswa</b> masuk ke menu "Scan QR" untuk melakukan absensi melalui kamera perangkat.<br>
+                    3. Pantau hasil absensi secara real-time di menu "Rekap Absensi".
+                </p>
+            </div>
+        </section>
+
+        <section id="page-generate" class="page-section">
+            <div class="glass-card" style="max-width: 800px; margin: 0 auto;">
+                <h3 style="margin-bottom: 25px;"><i class="fas fa-qrcode"></i> Konfigurasi Sesi Perkuliahan</h3>
+                
+                <div class="form-group">
+                    <label>Pilih Mata Kuliah</label>
+                    <select class="form-control" id="gen-mk">
+                        <option value="">-- Memuat data mata kuliah... --</option>
+                    </select>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Tanggal Pertemuan</label>
+                        <input type="date" class="form-control" id="gen-date">
+                    </div>
+                    <div class="form-group">
+                        <label>Sesi Ke-</label>
+                        <select class="form-control" id="gen-sesi">
+                            <option value="1">Sesi 1 (08:00 - 09:40)</option>
+                            <option value="2">Sesi 2 (10:00 - 11:40)</option>
+                            <option value="3">Sesi 3 (13:00 - 14:40)</option>
+                            <option value="4">Sesi 4 (15:00 - 16:40)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <button class="btn btn-primary" style="width: 100%; margin-top: 10px;" onclick="generateQR(event)">
+                    <i class="fas fa-magic"></i> Generate Kode QR
+                </button>
+
+                <div id="qr-result-container" style="display: none; text-align: center; margin-top: 30px; padding-top: 30px; border-top: 1px solid var(--glass-border);">
+                    <div class="qr-wrapper">
+                        <img id="qr-image" src="" alt="QR Code" style="width: 200px; height: 200px;">
+                        <p id="qr-label" style="margin-top: 15px; font-weight: 600; font-size: 14px;"></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="page-scan" class="page-section">
+            <div class="form-row">
+                <div class="glass-card">
+                    <h3 style="margin-bottom: 20px;"><i class="fas fa-camera"></i> Kamera Scanner</h3>
+                    <div id="scanner-container" style="width: 100%; min-height: 300px; margin-bottom: 20px;"></div>
+                    <div style="display: flex; gap: 10px;">
+                        <button class="btn btn-primary" style="flex: 1;" id="btn-start-scan" onclick="startScanner()">Mulai Kamera</button>
+                        <button class="btn btn-danger" style="flex: 1; display: none;" id="btn-stop-scan" onclick="stopScanner()">Hentikan</button>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <h3 style="margin-bottom: 20px;"><i class="fas fa-keyboard"></i> Data Absensi</h3>
+                    
+                    <div class="form-group">
+                        <label>NPM / NIM Anda</label>
+                        <input type="text" class="form-control" id="scan-npm" placeholder="Contoh: 24105111001" readonly>
+                        <small style="color: var(--gray); font-size: 11px; margin-top: 5px; display: block;">*Otomatis terisi dari sesi login</small>
+                    </div>
+                    
+                    <div class="form-group" style="margin-top: 25px;">
+                        <label>Data QR (Manual)</label>
+                        <input type="text" class="form-control" id="scan-qr-data" placeholder="Otomatis terisi jika kamera aktif" readonly>
+                    </div>
+
+                    <button class="btn btn-success" style="width: 100%; margin-top: 20px;" onclick="submitAbsen(event)">
+                        <i class="fas fa-paper-plane"></i> Kirim Absensi
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section id="page-rekap" class="page-section">
+            <div class="glass-card">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; margin-bottom: 20px; gap: 15px;">
+                    <h3><i class="fas fa-list-alt"></i> Data Kehadiran Mahasiswa</h3>
+                    
+                    <div style="display: flex; gap: 10px;">
+                        <input type="date" class="form-control" style="width: auto; padding: 8px 15px;" id="filter-date" onchange="loadRekap()">
+                        <button class="btn btn-outline" style="padding: 8px 15px;" onclick="loadRekap()" title="Muat Ulang"><i class="fas fa-sync-alt"></i></button>
+                        <button class="btn btn-primary" style="padding: 8px 15px;" onclick="window.print()" title="Cetak Data"><i class="fas fa-print"></i> Cetak</button>
+                    </div>
+                </div>
+
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>NPM</th>
+                                <th>Nama Lengkap</th>
+                                <th>Mata Kuliah</th>
+                                <th>Sesi</th>
+                                <th>Waktu</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-rekap-body">
+                            <tr><td colspan="6" style="text-align: center; color: var(--gray);">Memuat data...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="page-matkul" class="page-section">
+            <div class="glass-card">
+                <h3 style="margin-bottom: 20px;"><i class="fas fa-book"></i> Daftar Mata Kuliah</h3>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Mata Kuliah</th>
+                                <th>SKS</th>
+                                <th>Semester</th>
+                                <th>Hari / Jam</th>
+                                <th>Dosen</th>
+                            </tr>
+                        </thead>
+                        <tbody id="table-matkul-body">
+                            <tr><td colspan="5" style="text-align: center; color: var(--gray);">Memuat data...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // ====================================================================
+        // PENTING: GANTI LINK DI BAWAH INI DENGAN LINK WEB APP KAMU YANG BARU
+        // ====================================================================
+        const API_URL = 'https://script.google.com/macros/s/AKfycbyQMRjHAg2_V-n19oCMR1eC6WcDjSL7UUZGroZYFPYFCOXCJ4fZd7NhlHKAZ7NkU5NT/exec'; 
+
+        let html5Scanner = null;
+        let isScannerRunning = false;
+
+        // === 2. LOGIN LOGIC ===
+        function masukPortal(event) {
+            const npm = document.getElementById('login-npm').value;
+            const pass = document.getElementById('login-pass').value;
+
+            if(npm.trim() === "") {
+                alert("Harap masukkan NPM Anda!");
+                return;
+            }
+
+            const btn = event.currentTarget || document.getElementById('btn-login');
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Memverifikasi...';
+            
+            setTimeout(() => {
+                document.getElementById('scan-npm').value = npm;
+                const overlay = document.getElementById('login-overlay');
+                overlay.classList.add('hidden');
+                
+                setTimeout(() => {
+                    overlay.style.display = 'none';
+                    fetchDashboardData();
+                }, 600);
+            }, 800);
+        }
+
+        // === 3. UI & NAVIGATION LOGIC ===
+        function switchPage(pageId, navElement) {
+            document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(pageId).classList.add('active');
+            navElement.classList.add('active');
+
+            const titles = {
+                'page-dashboard': 'Dashboard Utama',
+                'page-generate': 'Buat QR Code',
+                'page-scan': 'Sistem Scanner',
+                'page-rekap': 'Rekapitulasi Absen',
+                'page-matkul': 'Data Akademik'
+            };
+            document.getElementById('topbar-title').innerText = titles[pageId];
+
+            if(window.innerWidth <= 992) toggleSidebar();
+        }
+
+        function toggleSidebar() {
+            document.getElementById('sidebar').classList.toggle('show');
+        }
+
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock-time').innerText = now.toLocaleTimeString('id-ID');
+            document.getElementById('clock-date').innerText = now.toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric'});
+        }, 1000);
+
+        document.getElementById('gen-date').valueAsDate = new Date();
+        document.getElementById('filter-date').valueAsDate = new Date();
+
+
+        // === 4. DATA FETCHING ===
+        async function fetchDashboardData() {
+            try {
+                const resMk = await fetch(`${API_URL}?action=getMatkul`);
+                const dataMk = await resMk.json();
+                document.getElementById('dash-matkul').innerText = dataMk.length;
+                
+                let options = '<option value="">-- Pilih Mata Kuliah --</option>';
+                let trMatkul = '';
+                dataMk.forEach(mk => {
+                    options += `<option value="${mk[0]}">${mk[0]}</option>`;
+                    trMatkul += `<tr>
+                        <td><strong>${mk[0]}</strong></td>
+                        <td>${mk[1]}</td><td>${mk[2]}</td>
+                        <td>${mk[3]} - ${mk[4]}</td>
+                        <td>${mk[6]}</td>
+                    </tr>`;
+                });
+                document.getElementById('gen-mk').innerHTML = options;
+                document.getElementById('table-matkul-body').innerHTML = trMatkul;
+
+                const resMhs = await fetch(`${API_URL}?action=getMahasiswa`);
+                const dataMhs = await resMhs.json();
+                document.getElementById('dash-mhs').innerText = dataMhs.length;
+
+                loadRekap();
+
+            } catch (err) {
+                console.error("Gagal terhubung ke Apps Script:", err);
+                alert("⚠️ PERINGATAN: Gagal terhubung ke Google Sheets. Pastikan Link API_URL sudah yang terbaru.");
+            }
+        }
+
+
+        // === 5. REKAP & TABEL ===
+        async function loadRekap() {
+            const tgl = document.getElementById('filter-date').value;
+            document.getElementById('table-rekap-body').innerHTML = '<tr><td colspan="6" style="text-align:center;">Memuat data...</td></tr>';
+            
+            try {
+                const res = await fetch(`${API_URL}?action=getAbsensi&tanggal=${tgl}`);
+                let data = await res.json();
+                
+                if(tgl === new Date().toISOString().split('T')[0]) {
+                    document.getElementById('dash-hadir').innerText = data.length;
+                }
+
+                if(data.length === 0) {
+                    document.getElementById('table-rekap-body').innerHTML = '<tr><td colspan="6" style="text-align:center;">Belum ada absensi di tanggal ini.</td></tr>';
+                    return;
+                }
+
+                // TAMBAHAN: Sorting otomatis dari NPM terkecil ke terbesar
+                data.sort((a, b) => {
+                    return a[0].toString().localeCompare(b[0].toString(), undefined, {numeric: true});
+                });
+
+                let tr = '';
+                data.forEach(row => {
+                    let wkt = new Date(row[5]);
+                    let jam = wkt.getHours().toString().padStart(2, '0') + ":" + wkt.getMinutes().toString().padStart(2, '0');
+                    tr += `<tr>
+                        <td><strong>${row[0]}</strong></td>
+                        <td>${row[1]}</td>
+                        <td>${row[2]}</td>
+                        <td>Sesi ${row[4]}</td>
+                        <td>${jam}</td>
+                        <td><span class="badge-status status-hadir"><i class="fas fa-check"></i> ${row[6]}</span></td>
+                    </tr>`;
+                });
+                document.getElementById('table-rekap-body').innerHTML = tr;
+
+            } catch (err) {
+                document.getElementById('table-rekap-body').innerHTML = '<tr><td colspan="6" style="text-align:center; color:red;">Gagal memuat rekap.</td></tr>';
+            }
+        }
+
+
+        // === 6. GENERATE QR CODE ===
+        async function generateQR(event) {
+            const mk = document.getElementById('gen-mk').value;
+            const tgl = document.getElementById('gen-date').value;
+            const sesi = document.getElementById('gen-sesi').value;
+
+            if(!mk || !tgl) return alert("Lengkapi pilihan Mata Kuliah dan Tanggal!");
+
+            const btn = event.currentTarget;
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Memproses...';
+            btn.disabled = true;
+            
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action: 'generate', kode_mk: mk, tanggal: tgl, sesi: sesi })
+                });
+                const res = await response.json();
+                
+                if (res.status === 'success') {
+                    document.getElementById('qr-image').src = res.qrUrl;
+                    document.getElementById('qr-label').innerText = `${mk} | Sesi ${sesi} | ${tgl}`;
+                    document.getElementById('qr-result-container').style.display = 'block';
+                } else {
+                    alert("Gagal: " + res.message);
+                }
+            } catch(err) {
+                alert("Gagal terhubung ke server saat membuat QR Code.");
+            }
+            btn.innerHTML = originalHTML;
+            btn.disabled = false;
+        }
+
+
+        // === 7. SCANNER KAMERA ===
+        function startScanner() {
+            if(isScannerRunning) return;
+            html5Scanner = new Html5Qrcode('scanner-container');
+            
+            html5Scanner.start(
+                { facingMode: 'environment' },
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                (decodedText) => {
+                    document.getElementById('scan-qr-data').value = decodedText;
+                    document.getElementById('scan-qr-data').style.borderColor = "green";
+                    alert("QR Code terbaca! Silakan klik Kirim Absensi.");
+                },
+                (error) => { /* ignore per-frame errors */ }
+            ).then(() => {
+                isScannerRunning = true;
+                document.getElementById('btn-start-scan').style.display = 'none';
+                document.getElementById('btn-stop-scan').style.display = 'block';
+            });
+        }
+
+        function stopScanner() {
+            if(html5Scanner && isScannerRunning) {
+                html5Scanner.stop().then(() => {
+                    isScannerRunning = false;
+                    document.getElementById('btn-start-scan').style.display = 'block';
+                    document.getElementById('btn-stop-scan').style.display = 'none';
+                });
+            }
+        }
+
+
+        // === 8. KIRIM ABSENSI ===
+        async function submitAbsen(event) {
+            const npm = document.getElementById('scan-npm').value;
+            const dataQR = document.getElementById('scan-qr-data').value;
+            
+            if(!npm) return alert("NPM harus diisi! Silakan refresh dan login kembali jika NPM kosong.");
+            if(!dataQR) return alert("Data QR masih kosong! Arahkan kamera ke QR Code dosen.");
+
+            const btn = event.currentTarget;
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Mengirim...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ 
+                        action: 'absen', 
+                        npm: npm, 
+                        dataQR: dataQR
+                    })
+                });
+                const res = await response.json();
+                
+                if (res.status === 'success') {
+                    alert(`✅ ABSEN BERHASIL!\nTerima kasih, ${res.nama}`);
+                    document.getElementById('scan-qr-data').value = '';
+                    document.getElementById('scan-qr-data').style.borderColor = "";
+                    loadRekap();
+                } else {
+                    alert(`❌ GAGAL: ${res.message}`);
+                }
+            } catch(err) {
+                alert("Terjadi kesalahan jaringan atau Link API salah.");
+            }
+            
+            btn.innerHTML = originalHTML;
+            btn.disabled = false;
+        }
+
+    </script>
+</body>
+</html>
